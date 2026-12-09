@@ -16,6 +16,35 @@ body{background:var(--bg);color:var(--ink);font:14px/1.4 Inter,system-ui,-apple-
 
 /* Header gọn */
 header{background:var(--header);color:#fff;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-shrink:0}
+.header-actions{display:flex;align-items:center;gap:8px}
+.account-btn{border:1px solid #52627a;background:#1d2d4a;color:#fff;border-radius:8px;padding:7px 11px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.account-btn:hover{background:#2b4167}
+.auth-backdrop{position:fixed;inset:0;background:#08132699;z-index:200;display:none;align-items:center;justify-content:center;padding:16px}
+.auth-backdrop.show{display:flex}
+.auth-panel{width:min(460px,100%);max-height:90vh;overflow:auto;background:#fff;border-radius:16px;padding:20px;box-shadow:0 18px 60px #07132655}
+.auth-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.auth-head h2{font-size:18px;margin:0}
+.auth-close{border:0;background:#eef2f7;border-radius:50%;width:30px;height:30px;font-size:18px;cursor:pointer}
+.auth-tabs{display:flex;gap:6px;margin:12px 0}
+.auth-tabs button{flex:1;border:1px solid var(--line);background:#f5f7fb;border-radius:8px;padding:9px;font-weight:700;cursor:pointer}
+.auth-tabs button.active{background:#e8f0ff;border-color:#8db3ff;color:#1d4ed8}
+.auth-form{display:grid;gap:10px}
+.auth-form label{display:grid;gap:4px;font-size:12px;font-weight:700;color:#46556b}
+.auth-form input,.auth-form select{width:100%;border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;font-size:13px;outline:none}
+.auth-form input:focus,.auth-form select:focus{border-color:#8db3ff}
+.password-field{display:flex;gap:6px;align-items:stretch}
+.password-field input{flex:1;min-width:0}
+.password-toggle{flex:0 0 auto;border:1px solid var(--line);border-radius:8px;background:#f5f7fb;padding:0 12px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;color:#334155}
+.password-toggle:focus-visible{outline:2px solid #8db3ff;outline-offset:2px}
+.auth-message{font-size:12px;padding:9px 10px;border-radius:8px;background:#f1f6ff;color:#23436e;margin:8px 0}
+.auth-message.err{background:#fff0f0;color:#a52828}
+.vehicle-list{display:grid;gap:7px;margin:12px 0}
+.vehicle-item{border:1px solid var(--line);border-radius:9px;padding:9px 10px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px}
+.vehicle-item strong{display:block;font-size:13px}.vehicle-item.selected{border-color:#0d9488;background:#ecfdf5}
+.vehicle-actions{display:flex;gap:5px;align-items:center}
+.qr-banner{display:none;background:#eaf3ff;border-bottom:1px solid #cfe0f5;padding:8px 14px;font-size:12px;color:#23436e}
+.qr-banner.show{display:block}
+@media(max-width:520px){header{padding:8px 10px}.header-actions .sub{display:none}.auth-panel{padding:16px}.brand{font-size:15px}}
 .brand{font-weight:800;font-size:17px}.brand span{color:#64d6b0}
 .sub{color:#b8c5d9;font-size:11px}
 
@@ -136,10 +165,14 @@ header{background:var(--header);color:#fff;padding:10px 16px;display:flex;align-
 <header>
   <div>
     <div class="brand">EV <span>CHARGE</span></div>
-    <div class="sub">ĐỒ ÁN 08 · UTE · V4.1</div>
+    <div class="sub">ĐỒ ÁN 08 · UTE · V4</div>
   </div>
-  <div class="sub">Tìm trạm sạc · Thông tin công khai</div>
+  <div class="header-actions">
+    <div class="sub">Tìm trạm sạc · Thông tin công khai</div>
+    <button id="accountBtn" class="account-btn" type="button">Tài khoản</button>
+  </div>
 </header>
+<div id="qrBanner" class="qr-banner"></div>
 
 <div class="toolbar">
   <h1>Trạm sạc gần bạn</h1>
@@ -189,19 +222,18 @@ header{background:var(--header);color:#fff;padding:10px 16px;display:flex;align-
 
 <div id="toast" class="toast"></div>
 
+<div id="authBackdrop" class="auth-backdrop" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+  <section class="auth-panel">
+    <div class="auth-head"><h2 id="authTitle">Tài khoản EV Charge</h2><button class="auth-close" type="button" onclick="closeAccountModal()" aria-label="Đóng">×</button></div>
+    <div id="authContent"></div>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 /* ========== CONFIG ========== */
-// API Node-RED trên Render. Có thể ghi đè bằng ?api=https://... hoặc localStorage.ev_api_base
-(function resolveApiBase() {
-  try {
-    const q = new URLSearchParams(location.search).get('api');
-    if (q && /^https?:\/\//i.test(q)) {
-      localStorage.setItem('ev_api_base', q.replace(/\/+$/, ''));
-    }
-  } catch (_) {}
-})();
-const API_BASE = (localStorage.getItem('ev_api_base') || 'https://detaiso8.onrender.com').replace(/\/+$/, '');
+const API_BASE = 'https://detaiso8.onrender.com';
 const API_URL  = API_BASE + '/api/user/stations';
 const MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 const OSRM_BASE = 'https://router.project-osrm.org';
@@ -211,6 +243,24 @@ const ROUTE_MIN_DIST_M = 80;
 const ROUTE_MIN_INTERVAL_MS = 15000;
 const GUEST_KEY = 'ev_guest_id';
 const QUEUE_KEY = 'ev_my_queues';
+const SUPABASE_URL = 'https://csixfhkrcugnbliycrzq.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_SEgpSnhZvzQjdXGlgDgOEg_GHK54Hqx';
+const supabaseClient = window.supabase?.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+});
+let currentUser = null;
+let currentProfile = null;
+let userVehicles = [];
+let authMode = 'login';
+let qrStationId = null;
+let qrHandled = false;
+let qrPrompted = false;
+let selectedVehicleId = null;
+let currentAccountQueue = null;
+let accountQueueTimer = null;
+let sessionNotifyTimer = null;
+let lastSessionCheckAt = null;
+let sessionNotificationEnabled = false;
 
 const TEMP_COORDS = {
   1: { lat: 10.849900, lng: 106.771700, label: 'Cổng Võ Văn Ngân · HCM-UTE', temporary: true },
@@ -277,8 +327,8 @@ function escapeHtml(v) {
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 function statusInfo(s) {
-  const conn = String(s.connectionStatus || s.connection_status || '').toUpperCase();
-  const v = String(s.status || s.operatingStatus || s.operating_status || 'UNKNOWN').toUpperCase();
+  const conn = String(s.connectionStatus || '').toUpperCase();
+  const v = String(s.status || s.operatingStatus || 'UNKNOWN').toUpperCase();
   if (conn === 'OFFLINE' || v === 'OFFLINE') return ['Ngoại tuyến', 'offline'];
   if (v === 'AVAILABLE') return ['Sẵn sàng', 'available'];
   if (v === 'CHARGING')  return ['Đang có xe sạc', 'charging'];
@@ -286,22 +336,9 @@ function statusInfo(s) {
   return ['Chưa có dữ liệu', 'unknown'];
 }
 function safeStatus(s) {
-  const conn = String(s.connectionStatus || s.connection_status || '').toUpperCase();
+  const conn = String(s.connectionStatus || '').toUpperCase();
   if (conn === 'OFFLINE') return 'OFFLINE';
-  return String(s.status || s.operatingStatus || s.operating_status || 'UNKNOWN').toUpperCase();
-}
-function hasActiveQueue(q) {
-  return !!q && ['WAITING', 'CALLED', 'SERVING'].includes(String(q.status || '').toUpperCase());
-}
-function queueRecordFromResponse(d) {
-  const item = d?.entry || d?.queue || d?.data?.entry || d?.data?.queue || d?.data || d || {};
-  return {
-    queueId: item.queueId || item.queue_id || item.entryId || item.entry_id || item.id ||
-             d?.queueId || d?.queue_id || d?.entryId || d?.entry_id || null,
-    status: item.status || d?.status || null,
-    position: item.position ?? item.queuePosition ?? item.queue_position ??
-              d?.position ?? d?.queuePosition ?? d?.queue_position ?? null
-  };
+  return String(s.status || s.operatingStatus || 'UNKNOWN').toUpperCase();
 }
 function coordsOf(s) {
   const lat = Number(s.latitude ?? s.lat);
@@ -382,45 +419,30 @@ async function loadStations() {
   $('apiState').style.color = '';
   try {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 15000);
+    const t = setTimeout(() => ctrl.abort(), 12000);
     const r = await fetch(API_URL, {
       headers: { 'Accept': 'application/json' },
       cache: 'no-store',
-      signal: ctrl.signal,
-      mode: 'cors'
+      signal: ctrl.signal
     });
     clearTimeout(t);
-    if (!r.ok) {
-      let detail = 'HTTP ' + r.status;
-      try {
-        const errBody = await r.json();
-        if (errBody && (errBody.message || errBody.error)) {
-          detail += ' · ' + (errBody.message || errBody.error);
-        }
-      } catch (_) {}
-      throw new Error(detail);
-    }
+    if (!r.ok) throw new Error('HTTP ' + r.status);
     const data = await r.json();
     stations = Array.isArray(data) ? data : (data.stations || []);
-    $('apiState').textContent = 'API OK · ' + stations.length + ' trạm';
+    $('apiState').textContent = 'API OK';
     $('apiState').style.color = '#087a56';
     renderList();
     updateMarkers();
+    if (qrStationId && !qrHandled) handleQrAfterLogin();
     if (selectedId !== null) {
       const s = stations.find(x => Number(x.id) === Number(selectedId));
       if (s) showDetail(s);
     }
   } catch (e) {
-    let msg = e.name === 'AbortError' ? 'Timeout / API chậm (Render có thể đang ngủ)' : String(e.message || e);
-    // Failed to fetch thường = CORS, HTTPS/HTTP mixed, hoặc server down
-    if (/failed to fetch|networkerror|load failed/i.test(msg)) {
-      msg = 'Không kết nối được API (CORS / mạng / server ngủ).\nAPI: ' + API_URL +
-            '\nMở web tại https://detaiso8-1.onrender.com hoặc đợi Node-RED Render thức dậy.';
-    }
+    const msg = e.name === 'AbortError' ? 'Timeout / API chậm' : e.message;
     $('apiState').textContent = 'Lỗi API';
     $('apiState').style.color = '#b83232';
-    $('stationList').innerHTML = `<div class="empty">Không tải được API<br><small style="white-space:pre-wrap">${escapeHtml(msg)}</small></div>`;
-    console.error('[EV] loadStations failed', API_URL, e);
+    $('stationList').innerHTML = `<div class="empty">Không tải được API<br><small>${escapeHtml(msg)}</small></div>`;
   }
 }
 
@@ -466,8 +488,8 @@ function renderList() {
       </div>
       <div class="small">${escapeHtml(s.code || '')}${c ? (c.label ? ' · ' + escapeHtml(c.label) : '') : ' · Chưa có tọa độ'}${dist ? ' · ' + dist : ''}</div>
       <div class="meta">
-        <span>${Number(s.queueCount ?? s.queue_count) || 0} chờ</span>
-        <span>${Number(s.estimatedWaitMinutes ?? s.estimated_wait_minutes) || 0} phút</span>
+        <span>${Number(s.queueCount) || 0} chờ</span>
+        <span>${Number(s.estimatedWaitMinutes) || 0} phút</span>
         <span>${priceShort}/kWh</span>
         ${mine ? `<span style="color:#1d4ed8;font-weight:700">Bạn: ${queueStatusLabel(mine.status)}</span>` : ''}
       </div>
@@ -481,15 +503,14 @@ function showDetail(s) {
   const t = s.tariff || {};
   const st = safeStatus(s);
   const c = coordsOf(s);
-  const q = Number(s.queueCount ?? s.queue_count) || 0;
-  const w = Number(s.estimatedWaitMinutes ?? s.estimated_wait_minutes) || 0;
+  const q = Number(s.queueCount) || 0;
+  const w = Number(s.estimatedWaitMinutes) || 0;
   const cur = currentTariff(t);
   const priceText = cur.price != null ? Number(cur.price).toLocaleString('vi-VN') + ' ₫/kWh' : 'Chưa cập nhật';
   const power = (s.power_kw != null || s.power != null) ? Number(s.power_kw ?? s.power) : null;
   const updated = s.updatedAt ? new Date(s.updatedAt).toLocaleString('vi-VN') : 'Chưa cập nhật';
   const mine = myQueues[String(s.id)];
-  const activeMine = hasActiveQueue(mine);
-  const canJoin = ['AVAILABLE', 'CHARGING'].includes(st) && !activeMine;
+  const canJoin = st !== 'FAULT' && st !== 'OFFLINE' && !mine;
   const canCancel = mine && ['WAITING', 'CALLED'].includes(String(mine.status || '').toUpperCase());
 
   let html = `
@@ -520,7 +541,7 @@ function showDetail(s) {
     html += `<div class="queue-box">
       <div class="qtitle">Lượt chờ của bạn</div>
       <div class="qrow"><span>Trạng thái</span><span class="qstatus ${qs.toLowerCase()}">${escapeHtml(queueStatusLabel(qs))}</span></div>
-      <div class="qrow"><span>Vị trí</span><span>${mine.position != null ? '#' + mine.position : (qs === 'CALLED' || qs === 'SERVING' ? 'Đến lượt bạn' : 'Đang cập nhật')}</span></div>
+      <div class="qrow"><span>Vị trí</span><span>${mine.position != null ? '#' + mine.position : '—'}</span></div>
       <div class="qrow"><span>Mã lượt</span><span style="font-size:10px;word-break:break-all">${escapeHtml(mine.queueId || '—')}</span></div>
       ${canCancel ? `<button class="btn danger sm" style="width:100%;margin-top:8px" onclick="cancelQueue(${Number(s.id)})">Hủy lượt chờ</button>` : ''}
     </div>`;
@@ -546,7 +567,7 @@ function showDetail(s) {
     <div class="notice">Cập nhật: ${escapeHtml(updated)}</div>`;
 
   if (st === 'CHARGING') html += `<div class="notice">Trạm đang phục vụ xe khác. Thông tin phiên sạc được bảo mật.</div>`;
-  if (!['AVAILABLE', 'CHARGING'].includes(st)) html += `<div class="notice">Trạm chưa sẵn sàng nhận đăng ký hàng chờ.</div>`;
+  if (st === 'FAULT' || st === 'OFFLINE') html += `<div class="notice">Trạm hiện không khả dụng để đăng ký hàng chờ.</div>`;
   if (c?.temporary) html += `<div class="notice">Tọa độ tham khảo, chưa xác minh chính xác.</div>`;
 
   $('detailBody').innerHTML = html;
@@ -811,16 +832,14 @@ window.joinQueue = async function(id) {
   const s = stations.find(x => Number(x.id) === Number(id));
   if (!s) return;
   const st = safeStatus(s);
-  if (!['AVAILABLE', 'CHARGING'].includes(st)) {
-    showToast('Trạm chưa sẵn sàng nhận lượt chờ.', true);
+  if (st === 'FAULT' || st === 'OFFLINE') {
+    showToast('Trạm không khả dụng để đăng ký hàng chờ.', true);
     return;
   }
-  if (hasActiveQueue(myQueues[String(id)])) {
+  if (myQueues[String(id)]) {
     showToast('Bạn đã có lượt chờ tại trạm này.');
     return;
   }
-  // Allow a new registration after a previous queue has ended.
-  if (myQueues[String(id)]) setMyQueue(id, null);
   if (!confirm('Tham gia hàng chờ tại ' + (s.name || 'trạm này') + '?')) return;
 
   try {
@@ -836,13 +855,11 @@ window.joinQueue = async function(id) {
     if (!r.ok || d.success === false) {
       throw new Error(d.message || d.error || ('HTTP ' + r.status));
     }
-    const record = queueRecordFromResponse(d);
-    const queueId = record.queueId;
-    if (!queueId) throw new Error('API chưa trả về mã lượt (queueId/entryId).');
+    const queueId = d.queueId || d.queue_id || null;
     setMyQueue(id, {
       queueId,
-      status: String(record.status || 'WAITING').toUpperCase(),
-      position: record.position,
+      status: d.status || 'WAITING',
+      position: d.position ?? null,
       stationId: Number(id),
       updatedAt: Date.now()
     });
@@ -878,12 +895,7 @@ window.cancelQueue = async function(id) {
     if (!r.ok || d.success === false) {
       throw new Error(d.message || d.error || ('HTTP ' + r.status));
     }
-    setMyQueue(id, {
-      ...mine,
-      status: 'CANCELLED',
-      position: null,
-      updatedAt: Date.now()
-    });
+    setMyQueue(id, null);
     showToast(d.message || 'Đã hủy lượt chờ.');
     await loadStations();
     const s2 = stations.find(x => Number(x.id) === Number(id));
@@ -903,15 +915,14 @@ async function refreshMyQueue(stationId) {
     const d = await r.json().catch(() => ({}));
     if (d.success === false) return;
 
-    const record = queueRecordFromResponse(d);
-    // An empty/ambiguous snapshot must not erase a locally known queue.
-    const status = String(record.status || mine.status || 'WAITING').toUpperCase();
-    const queueId = record.queueId || mine.queueId;
-    if (['WAITING', 'CALLED', 'SERVING', 'COMPLETED', 'CANCELLED'].includes(status)) {
+    const status = String(d.status || mine.status || 'WAITING').toUpperCase();
+    if (['COMPLETED', 'CANCELLED'].includes(status) || !d.queueId) {
+      setMyQueue(stationId, null);
+    } else {
       setMyQueue(stationId, {
-        queueId,
+        queueId: d.queueId || mine.queueId,
         status,
-        position: record.position ?? mine.position ?? null,
+        position: d.position ?? mine.position,
         stationId: Number(stationId),
         updatedAt: Date.now()
       });
@@ -927,7 +938,7 @@ async function refreshMyQueue(stationId) {
 function startQueuePolling() {
   if (queuePollTimer) return;
   queuePollTimer = setInterval(() => {
-    const ids = Object.keys(myQueues).filter(id => hasActiveQueue(myQueues[id]));
+    const ids = Object.keys(myQueues);
     if (!ids.length) {
       clearInterval(queuePollTimer);
       queuePollTimer = null;
@@ -937,8 +948,429 @@ function startQueuePolling() {
   }, QUEUE_POLL_MS);
 }
 
+/* ========== AUTH + VEHICLES + QR ========== */
+function currentSafeReturnUrl() {
+  // Keep the current station query when Supabase returns from email confirmation.
+  return window.location.origin + window.location.pathname + window.location.search;
+}
+function setAuthMessage(message, isError=false) {
+  const el = $('authMessage');
+  if (!el) return;
+  el.textContent = message;
+  el.className = 'auth-message' + (isError ? ' err' : '');
+  el.hidden = false;
+}
+function openAccountModal() {
+  $('authBackdrop').classList.add('show');
+  renderAccountPanel();
+  if (currentUser && qrStationId) refreshAccountQueue();
+}
+window.closeAccountModal = function() { $('authBackdrop').classList.remove('show'); };
+function renderAccountPanel(message='') {
+  if (!currentUser) {
+    $('authTitle').textContent = authMode === 'signup' ? 'Tạo tài khoản' : 'Đăng nhập';
+    $('authContent').innerHTML = `
+      <div class="auth-tabs">
+        <button type="button" class="${authMode==='login'?'active':''}" onclick="setAuthMode('login')">Đăng nhập</button>
+        <button type="button" class="${authMode==='signup'?'active':''}" onclick="setAuthMode('signup')">Đăng ký</button>
+      </div>
+      <div id="authMessage" class="auth-message" ${message?'':'hidden'}>${escapeHtml(message)}</div>
+      <form id="authForm" class="auth-form">
+        ${authMode==='signup' ? `<label>Họ và tên<input name="full_name" autocomplete="name" required maxlength="100" placeholder="Nguyễn Văn A"></label>` : ''}
+        <label>Email<input name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com"></label>
+        <label>Mật khẩu
+          <span class="password-field">
+            <input id="authPassword" name="password" type="password" autocomplete="${authMode==='signup'?'new-password':'current-password'}" required minlength="6" maxlength="72" placeholder="Tối thiểu 6 ký tự">
+            <button class="password-toggle" id="toggleAuthPassword" type="button" aria-controls="authPassword" aria-label="Hiện mật khẩu" aria-pressed="false">Hiện</button>
+          </span>
+        </label>
+        <button class="btn" type="submit">${authMode==='signup'?'Tạo tài khoản':'Đăng nhập'}</button>
+      </form>
+      <p class="small">Tài khoản dùng để lưu hồ sơ và phương tiện. Hàng chờ khách hiện tại vẫn được giữ nguyên.</p>`;
+    $('authForm').addEventListener('submit', handleAuthSubmit);
+    $('toggleAuthPassword').addEventListener('click', toggleAuthPasswordVisibility);
+    return;
+  }
+  $('authTitle').textContent = 'Tài khoản của bạn';
+  const displayName = currentProfile?.display_name || currentProfile?.full_name || currentUser.email || 'Người dùng';
+  $('authContent').innerHTML = `
+    <div class="auth-message">Đã đăng nhập: <strong>${escapeHtml(displayName)}</strong><br>${escapeHtml(currentUser.email || '')}</div>
+    ${qrStationId ? `<div class="auth-message">QR trạm ${qrStationId}: chọn xe đã đăng ký để tham gia hàng chờ bằng tài khoản.</div>` : ''}
+    ${currentAccountQueue && currentAccountQueue.status && currentAccountQueue.status !== 'NONE' ? `<div class="queue-box"><div class="qtitle">Lượt hàng chờ tài khoản</div><div class="qrow"><span>Trạng thái</span><strong>${escapeHtml(queueStatusLabel(currentAccountQueue.status))}</strong></div><div class="qrow"><span>Vị trí</span><strong>${currentAccountQueue.position ?? '—'}</strong></div>${['WAITING','CALLED'].includes(String(currentAccountQueue.status).toUpperCase()) ? `<button class="btn danger sm" type="button" onclick="cancelAccountQueue()">Hủy lượt chờ</button>` : ''}</div>` : ''}
+    <div class="auth-message" style="margin-top:10px">
+      <strong>Thông báo sạc hoàn tất</strong>
+      <p class="small" style="margin:4px 0 8px">Cho phép trình duyệt gửi thông báo khi phiên sạc của tài khoản chuyển sang Hoàn tất (khi User Web còn mở).</p>
+      <button id="enableSessionNotifications" class="btn outline sm" type="button">${sessionNotificationEnabled ? 'Đã bật thông báo' : 'Bật thông báo hoàn tất sạc'}</button>
+    </div>
+    <h3 style="font-size:14px;margin:14px 0 4px">Phương tiện đã đăng ký</h3>
+    <div id="vehicleList" class="vehicle-list"><div class="empty">Đang tải phương tiện…</div></div>
+    ${qrStationId ? `<button id="accountQueueBtn" class="btn" style="width:100%" type="button" disabled onclick="submitAccountQueue()">Chọn xe để tham gia hàng chờ</button>` : ''}
+    <form id="vehicleForm" class="auth-form">
+      <label>Biển số xe<input name="license_plate" required maxlength="20" placeholder="Ví dụ: 59A-123.45"></label>
+      <label>Tên hiển thị<input name="vehicle_name" maxlength="80" placeholder="Xe đi làm"></label>
+      <label>Hãng xe<input name="brand" maxlength="60" placeholder="VinFast"></label>
+      <label>Mẫu xe<input name="model" maxlength="60" placeholder="VF e34"></label>
+      <label>Dung lượng pin (kWh)<input name="battery_capacity_kwh" type="number" min="1" max="300" step="0.1" placeholder="Ví dụ: 42"></label>
+      <button class="btn" type="submit">＋ Thêm phương tiện</button>
+    </form>
+    <div id="authMessage" class="auth-message" ${message?'':'hidden'}>${escapeHtml(message)}</div>
+    <button id="signOutBtn" class="btn outline" style="width:100%;margin-top:12px" type="button">Đăng xuất</button>`;
+  $('enableSessionNotifications')?.addEventListener('click', enableSessionNotifications);
+  $('vehicleForm').addEventListener('submit', handleAddVehicle);
+  $('signOutBtn').addEventListener('click', handleSignOut);
+  renderVehicleList();
+}
+function toggleAuthPasswordVisibility() {
+  const input = $('authPassword');
+  const button = $('toggleAuthPassword');
+  if (!input || !button) return;
+  const willShow = input.type === 'password';
+  input.type = willShow ? 'text' : 'password';
+  button.textContent = willShow ? 'Ẩn' : 'Hiện';
+  button.setAttribute('aria-label', willShow ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+  button.setAttribute('aria-pressed', String(willShow));
+}
+window.setAuthMode = function(mode) { authMode = mode === 'signup' ? 'signup' : 'login'; renderAccountPanel(); };
+async function handleAuthSubmit(event) {
+  event.preventDefault();
+  if (!supabaseClient) { setAuthMessage('Không khởi tạo được Supabase. Vui lòng tải lại trang.', true); return; }
+  const form = new FormData(event.currentTarget);
+  const email = String(form.get('email') || '').trim().toLowerCase();
+  const password = String(form.get('password') || '');
+  const submit = event.currentTarget.querySelector('button[type="submit"]');
+  submit.disabled = true; submit.textContent = 'Đang xử lý…';
+  try {
+    if (authMode === 'signup') {
+      const fullName = String(form.get('full_name') || '').trim();
+      const { data, error } = await supabaseClient.auth.signUp({
+        email, password,
+        options: { data: { full_name: fullName, display_name: fullName }, emailRedirectTo: currentSafeReturnUrl() }
+      });
+      if (error) throw error;
+      if (data.session) {
+        currentUser = data.user;
+        await loadAccountData();
+        renderAccountPanel('Đăng ký thành công.');
+      } else {
+        renderAccountPanel('Đã gửi email xác minh nếu cấu hình Email Provider cho phép. Sau khi xác minh, quay lại trang này để đăng nhập.');
+      }
+    } else {
+      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      currentUser = data.user;
+      await loadAccountData();
+      renderAccountPanel('Đăng nhập thành công.');
+      showToast('Đăng nhập thành công.');
+      handleQrAfterLogin();
+      if (qrStationId) startAccountQueuePolling();
+    }
+  } catch (error) {
+    setAuthMessage(error.message || 'Không thể xác thực tài khoản.', true);
+  } finally {
+    const btn = $('authForm')?.querySelector('button[type="submit"]');
+    if (btn) { btn.disabled = false; btn.textContent = authMode === 'signup' ? 'Tạo tài khoản' : 'Đăng nhập'; }
+  }
+}
+async function loadAccountData() {
+  if (!currentUser || !supabaseClient) return;
+  const [profileResult, vehicleResult] = await Promise.all([
+    supabaseClient.from('user_profiles').select('user_id,display_name,full_name,phone,role').eq('user_id', currentUser.id).maybeSingle(),
+    supabaseClient.from('vehicles').select('id,license_plate,vehicle_name,brand,model,battery_capacity_kwh,created_at').eq('user_id', currentUser.id).order('created_at', { ascending: false })
+  ]);
+  if (profileResult.error) console.warn('Không đọc được hồ sơ:', profileResult.error.message);
+  currentProfile = profileResult.data || null;
+  if (vehicleResult.error) {
+    console.warn('Không đọc được phương tiện:', vehicleResult.error.message);
+    userVehicles = [];
+    showToast('Chưa tải được danh sách phương tiện.', true);
+  } else userVehicles = vehicleResult.data || [];
+}
+function renderVehicleList() {
+  const el = $('vehicleList');
+  if (!el) return;
+  if (!userVehicles.length) {
+    el.innerHTML = '<div class="empty">Bạn chưa đăng ký phương tiện nào.</div>';
+    return;
+  }
+  el.innerHTML = userVehicles.map(v => `
+    <div class="vehicle-item ${selectedVehicleId === v.id ? 'selected' : ''}">
+      <div><strong>${escapeHtml(v.vehicle_name || v.license_plate)}</strong>${escapeHtml([v.license_plate,v.brand,v.model].filter(Boolean).join(' · '))}${v.battery_capacity_kwh ? ` · ${Number(v.battery_capacity_kwh)} kWh` : ''}</div>
+      <div class="vehicle-actions">${qrStationId ? `<button class="btn sm" type="button" onclick="selectVehicleForQr('${v.id}')">Chọn</button>` : ''}<button class="btn outline sm" type="button" onclick="deleteVehicle('${v.id}')">Xóa</button></div>
+    </div>`).join('');
+}
+async function handleAddVehicle(event) {
+  event.preventDefault();
+  if (!currentUser) return;
+  const form = new FormData(event.currentTarget);
+  const vehicle = {
+    user_id: currentUser.id,
+    license_plate: String(form.get('license_plate') || '').trim().toUpperCase(),
+    vehicle_name: String(form.get('vehicle_name') || '').trim() || null,
+    brand: String(form.get('brand') || '').trim() || null,
+    model: String(form.get('model') || '').trim() || null,
+    battery_capacity_kwh: form.get('battery_capacity_kwh') ? Number(form.get('battery_capacity_kwh')) : null
+  };
+  if (!vehicle.license_plate) { setAuthMessage('Vui lòng nhập biển số xe.', true); return; }
+  if (vehicle.battery_capacity_kwh !== null && (!Number.isFinite(vehicle.battery_capacity_kwh) || vehicle.battery_capacity_kwh < 1 || vehicle.battery_capacity_kwh > 300)) {
+    setAuthMessage('Dung lượng pin phải từ 1 đến 300 kWh.', true); return;
+  }
+  const btn = event.currentTarget.querySelector('button[type="submit"]');
+  btn.disabled = true;
+  try {
+    const { error } = await supabaseClient.from('vehicles').insert(vehicle);
+    if (error) throw error;
+    event.currentTarget.reset();
+    await loadAccountData();
+    renderAccountPanel('Đã thêm phương tiện.');
+  } catch (error) {
+    setAuthMessage(error.message || 'Không thêm được phương tiện.', true);
+  } finally { btn.disabled = false; }
+}
+window.selectVehicleForQr = function(id) {
+  const vehicle = userVehicles.find(v => v.id === id);
+  if (!vehicle || !qrStationId) return;
+  selectedVehicleId = id;
+  const btn = $('accountQueueBtn');
+  if (btn) { btn.disabled = false; btn.textContent = 'Tham gia hàng chờ tại trạm ' + qrStationId; }
+  const label = vehicle.vehicle_name || vehicle.license_plate;
+  const banner = $('qrBanner');
+  banner.textContent = `Đã chọn ${label} cho trạm ${qrStationId}. Nhấn nút bên dưới để tham gia hàng đợi. Việc chọn xe không tự khởi động bộ sạc.`;
+  showToast('Đã chọn phương tiện cho trạm từ QR.');
+  setAuthMessage('Đã chọn phương tiện. Hãy nhấn nút tham gia hàng đợi để xác nhận lượt chờ.');
+};
+window.submitAccountQueue = async function() {
+  if (!currentUser || !qrStationId || !selectedVehicleId) {
+    setAuthMessage('Hãy đăng nhập, quét QR trạm và chọn phương tiện.', true);
+    return;
+  }
+  const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
+  if (sessionError || !sessionData.session?.access_token) {
+    setAuthMessage('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', true);
+    return;
+  }
+  const btn = $('accountQueueBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Đang gửi yêu cầu…'; }
+  try {
+    const response = await fetch(`${API_BASE}/api/user/stations/${qrStationId}/account-queue`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Authorization': 'Bearer ' + sessionData.session.access_token
+      },
+      body: JSON.stringify({ action: 'JOIN', vehicleId: selectedVehicleId })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result.success === false || result.ok === false) {
+      throw new Error(result.message || result.error || `HTTP ${response.status}`);
+    }
+    currentAccountQueue = { queueId: result.queueId, status: result.status || 'WAITING', position: result.position ?? null, vehicleId: result.vehicleId || selectedVehicleId };
+    selectedVehicleId = currentAccountQueue.vehicleId;
+    renderAccountPanel('Đã đăng ký hàng chờ bằng phương tiện đã chọn.');
+    showToast(result.message || 'Đã tham gia hàng chờ.');
+    startAccountQueuePolling();
+    await loadStations();
+  } catch (error) {
+    setAuthMessage('Không thể tham gia hàng chờ: ' + (error.message || 'Lỗi không xác định'), true);
+  } finally {
+    const currentBtn = $('accountQueueBtn');
+    if (currentBtn) { currentBtn.disabled = !selectedVehicleId; currentBtn.textContent = 'Tham gia hàng chờ tại trạm ' + qrStationId; }
+  }
+};
+window.cancelAccountQueue = async function() {
+  if (!currentUser || !qrStationId || !currentAccountQueue?.queueId) return;
+  if (!confirm('Bạn có chắc muốn hủy lượt chờ này?')) return;
+  const { data } = await supabaseClient.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) { setAuthMessage('Phiên đăng nhập hết hạn.', true); return; }
+  try {
+    const response = await fetch(`${API_BASE}/api/user/stations/${qrStationId}/account-queue`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: JSON.stringify({ action: 'CANCEL', entryId: currentAccountQueue.queueId })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result.success === false) throw new Error(result.message || result.error || 'Không thể hủy');
+    currentAccountQueue = null;
+    renderAccountPanel('Đã hủy lượt hàng chờ.');
+    showToast('Đã hủy lượt hàng chờ.');
+    await loadStations();
+  } catch (error) { setAuthMessage(error.message, true); }
+};
+async function refreshAccountQueue() {
+  if (!currentUser || !qrStationId || !supabaseClient) return;
+  try {
+    const { data } = await supabaseClient.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+    const response = await fetch(`${API_BASE}/api/user/stations/${qrStationId}/account-queue`, {
+      headers: { 'Accept': 'application/json', 'Authorization': 'Bearer ' + token }, cache: 'no-store'
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result.success === false) return;
+    currentAccountQueue = result.status === 'NONE' ? null : {
+      queueId: result.queueId, status: result.status, position: result.position, vehicleId: result.vehicleId || null
+    };
+    if (currentAccountQueue?.vehicleId) selectedVehicleId = currentAccountQueue.vehicleId;
+    if ($('authBackdrop')?.classList.contains('show') && currentUser) renderAccountPanel();
+  } catch (_) {}
+}
+async function enableSessionNotifications() {
+  if (!currentUser) return;
+  if (!('Notification' in window)) {
+    setAuthMessage('Trình duyệt này không hỗ trợ thông báo. Bạn vẫn có thể xem trạng thái phiên sạc trong tài khoản.', true);
+    return;
+  }
+  try {
+    const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (permission !== 'granted') {
+      sessionNotificationEnabled = false;
+      setAuthMessage('Bạn chưa cấp quyền thông báo cho trang web. Có thể bật lại trong cài đặt trình duyệt.', true);
+      renderAccountPanel();
+      return;
+    }
+    sessionNotificationEnabled = true;
+    lastSessionCheckAt = new Date().toISOString();
+    startSessionCompletionPolling(false);
+    renderAccountPanel('Đã bật thông báo khi phiên sạc hoàn tất.');
+    showToast('Đã bật thông báo hoàn tất sạc.');
+  } catch (error) {
+    setAuthMessage('Không bật được thông báo: ' + (error.message || 'lỗi trình duyệt'), true);
+  }
+}
+async function checkCompletedChargingSessions() {
+  if (!currentUser || !supabaseClient || !sessionNotificationEnabled) return;
+  const since = lastSessionCheckAt || new Date().toISOString();
+  const checkedAt = new Date().toISOString();
+  const { data, error } = await supabaseClient
+    .from('charging_sessions')
+    .select('id,session_code,ended_at')
+    .eq('user_id', currentUser.id)
+    .eq('status', 'COMPLETED')
+    .gt('ended_at', since)
+    .order('ended_at', { ascending: true });
+  if (error) {
+    console.warn('Không kiểm tra được phiên sạc hoàn tất:', error.message);
+    return;
+  }
+  lastSessionCheckAt = checkedAt;
+  for (const session of (data || [])) {
+    const title = 'Phiên sạc đã hoàn tất';
+    const body = session.session_code ? `Mã phiên: ${session.session_code}. Vui lòng kiểm tra xe tại trạm.` : 'Xe của bạn đã hoàn tất phiên sạc. Vui lòng kiểm tra xe tại trạm.';
+    try {
+      const notice = new Notification(title, { body, tag: 'ev08-session-' + session.id });
+      notice.onclick = () => { window.focus(); notice.close(); openAccountModal(); };
+    } catch (error) {
+      console.warn('Không hiển thị được thông báo:', error.message);
+    }
+    if (navigator.vibrate) navigator.vibrate([180, 80, 180]);
+    showToast(body);
+  }
+}
+function startSessionCompletionPolling(resetWatermark = false) {
+  if (!currentUser) return;
+  if (resetWatermark || !lastSessionCheckAt) lastSessionCheckAt = new Date().toISOString();
+  if (sessionNotifyTimer) clearInterval(sessionNotifyTimer);
+  sessionNotificationEnabled = ('Notification' in window) && Notification.permission === 'granted';
+  if (!sessionNotificationEnabled) return;
+  sessionNotifyTimer = setInterval(checkCompletedChargingSessions, 15000);
+}
+function stopSessionCompletionPolling() {
+  if (sessionNotifyTimer) clearInterval(sessionNotifyTimer);
+  sessionNotifyTimer = null;
+  lastSessionCheckAt = null;
+  sessionNotificationEnabled = false;
+}
+
+function startAccountQueuePolling() {
+  if (accountQueueTimer) return;
+  accountQueueTimer = setInterval(() => {
+    if (!currentUser || !qrStationId) {
+      clearInterval(accountQueueTimer); accountQueueTimer = null; return;
+    }
+    refreshAccountQueue();
+  }, 12000);
+}
+
+window.deleteVehicle = async function(id) {
+  if (!currentUser || !confirm('Xóa phương tiện này khỏi tài khoản?')) return;
+  const { error } = await supabaseClient.from('vehicles').delete().eq('id', id).eq('user_id', currentUser.id);
+  if (error) { setAuthMessage(error.message, true); return; }
+  await loadAccountData();
+  renderAccountPanel('Đã xóa phương tiện.');
+};
+async function handleSignOut() {
+  if (!supabaseClient) return;
+  const { error } = await supabaseClient.auth.signOut();
+  if (error) { setAuthMessage(error.message, true); return; }
+  currentUser = null; currentProfile = null; userVehicles = []; currentAccountQueue = null; selectedVehicleId = null;
+  if (accountQueueTimer) { clearInterval(accountQueueTimer); accountQueueTimer = null; }
+  stopSessionCompletionPolling();
+  renderAccountPanel('Đã đăng xuất.');
+  showToast('Đã đăng xuất. Hàng chờ khách vẫn được giữ trên thiết bị.');
+}
+async function syncAuthState() {
+  if (!supabaseClient) {
+    $('accountBtn').textContent = 'Tài khoản';
+    return;
+  }
+  const { data } = await supabaseClient.auth.getSession();
+  currentUser = data.session?.user || null;
+  if (currentUser) { await loadAccountData(); startSessionCompletionPolling(true); }
+  updateAccountButton();
+  if ($('authBackdrop')?.classList.contains('show')) renderAccountPanel();
+  if (currentUser && qrStationId) handleQrAfterLogin();
+  supabaseClient.auth.onAuthStateChange((_event, session) => {
+    currentUser = session?.user || null;
+    if (!currentUser) { currentProfile = null; userVehicles = []; stopSessionCompletionPolling(); updateAccountButton(); }
+    else {
+      // Defer Supabase calls outside the auth callback to avoid locking the client.
+      setTimeout(async () => { await loadAccountData(); startSessionCompletionPolling(true); updateAccountButton(); if ($('authBackdrop').classList.contains('show')) renderAccountPanel(); handleQrAfterLogin(); if (qrStationId) startAccountQueuePolling(); }, 0);
+    }
+  });
+}
+function updateAccountButton() {
+  $('accountBtn').textContent = currentUser ? 'Tài khoản của tôi' : 'Đăng nhập';
+}
+function setupQrStation() {
+  const params = new URLSearchParams(window.location.search);
+  const raw = params.get('station');
+  if (raw === null) return;
+  if (!/^\d+$/.test(raw) || Number(raw) < 1 || Number(raw) > 999) {
+    $('qrBanner').textContent = 'Mã QR không hợp lệ. Vui lòng quét lại mã tại trạm.';
+    $('qrBanner').classList.add('show');
+    return;
+  }
+  qrStationId = Number(raw);
+  $('qrBanner').textContent = `Bạn đang mở liên kết QR của trạm ${qrStationId}. Hãy kiểm tra đúng trạm trước khi sử dụng.`;
+  $('qrBanner').classList.add('show');
+}
+function handleQrAfterLogin() {
+  if (!qrStationId || qrHandled || !stations.length) return;
+  const station = stations.find(s => Number(s.id) === qrStationId);
+  if (!station) {
+    showToast('Không tìm thấy trạm tương ứng với mã QR.', true);
+    qrHandled = true;
+    return;
+  }
+  selectStation(qrStationId);
+  if (currentUser) {
+    qrHandled = true;
+    const banner = $('qrBanner');
+    banner.textContent = `Đã xác định trạm ${qrStationId}. Mở Tài khoản để chọn phương tiện đã đăng ký.`;
+    showToast('Đã mở đúng trạm từ QR.');
+    if (!qrPrompted) { qrPrompted = true; openAccountModal(); }
+    startAccountQueuePolling();
+  } else if (!qrPrompted) {
+    qrPrompted = true;
+    openAccountModal();
+    setAuthMessage('Bạn đã quét QR trạm ' + qrStationId + '. Đăng nhập hoặc đăng ký để chọn phương tiện đã lưu. Bạn vẫn có thể đóng cửa sổ để xem trạm như khách.');
+  }
+}
+
 /* ========== BOOT ========== */
 $('refreshBtn').addEventListener('click', loadStations);
+$('accountBtn').addEventListener('click', openAccountModal);
+$('authBackdrop').addEventListener('click', e => { if (e.target === $('authBackdrop')) closeAccountModal(); });
 $('locateBtn').addEventListener('click', locateOnce);
 $('watchBtn').addEventListener('click', toggleWatch);
 $('overviewBtn').addEventListener('click', showOverview);
@@ -947,9 +1379,11 @@ $('searchInput').addEventListener('input', e => {
   renderList();
 });
 
+setupQrStation();
 getGuestId(); // đảm bảo có guestId ngay từ đầu
 initMap();
 loadStations();
+syncAuthState();
 setInterval(loadStations, REFRESH_MS);
 if (Object.keys(myQueues).length) startQueuePolling();
 </script>
