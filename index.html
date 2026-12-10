@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>EV Charge · User Web & Dashboard Admin</title>
+<title>EV Charge · User Web</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
 :root{
@@ -161,7 +161,6 @@ header{background:var(--header);color:#fff;padding:10px 16px;display:flex;align-
 }
 
 [hidden]{display:none!important}
-.admin-workspace{flex:1;min-height:0;overflow:auto;background:#f3f6fb;padding:16px}
 .admin-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .admin-head h2{margin:0;font-size:19px}.admin-head p{margin:3px 0 0;color:var(--muted);font-size:12px}
 .admin-head-actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
@@ -198,7 +197,7 @@ header{background:var(--header);color:#fff;padding:10px 16px;display:flex;align-
 <header>
   <div>
     <div class="brand">EV <span>CHARGE</span></div>
-    <div class="sub">ĐỒ ÁN 08 · UTE · V4</div>
+    <div class="sub">ĐỒ ÁN 08 · UTE · USER WEB</div>
   </div>
   <div class="header-actions">
     <div class="sub">Tìm trạm sạc · Thông tin công khai</div>
@@ -217,30 +216,7 @@ header{background:var(--header);color:#fff;padding:10px 16px;display:flex;align-
   <span id="gpsStatus" class="gps-status">GPS tắt</span>
 </div>
 
-<section id="adminWorkspace" class="admin-workspace" hidden>
-  <div class="admin-head">
-    <div class="admin-title-wrap">
-      <div class="admin-eyebrow">EV CHARGING MANAGEMENT · ADMIN CONSOLE</div>
-      <h2>Dashboard quản trị hệ thống</h2>
-      <p id="adminWelcome">Chế độ quản trị · Dữ liệu giám sát toàn hệ thống</p>
-    </div>
-    <div class="admin-head-actions">
-      <span class="admin-live-label"><i></i> Tự cập nhật mỗi 30 giây</span>
-      <button id="adminBackBtn" class="btn outline sm" type="button">← Quay lại User Web</button>
-      <button id="adminRefreshBtn" class="btn sm" type="button">↻ Làm mới dữ liệu</button>
-    </div>
-  </div>
-  <nav class="admin-tabs" aria-label="Chức năng quản trị">
-    <button type="button" class="active" data-admin-tab="overview">Tổng quan</button>
-    <button type="button" data-admin-tab="stations">Trạm sạc</button>
-    <button type="button" data-admin-tab="queue">Hàng chờ</button>
-    <button type="button" data-admin-tab="faults">Cảnh báo</button>
-    <button type="button" data-admin-tab="sessions">Phiên sạc</button>
-    <button type="button" data-admin-tab="overstay">Quá giờ</button>
-  </nav>
-  <div id="adminMessage" class="admin-message" hidden></div>
-  <div id="adminContent"><div class="admin-empty">Đang chuẩn bị Dashboard Admin. Dữ liệu sẽ được tải từ Node-RED API khi đăng nhập hợp lệ.</div></div>
-</section>
+<!-- Admin dashboard được mở trên Node-RED bằng nút ở header. -->
 
 <div class="main">
   <!-- Danh sách trạm -->
@@ -1120,7 +1096,7 @@ async function handleAuthSubmit(event) {
       await loadAccountData();
       renderAccountPanel('Đăng nhập thành công.');
       showToast('Đăng nhập thành công.');
-      if (isAdminUser()) { closeAccountModal(); openAdminWorkspace(); }
+      if (isAdminUser()) { closeAccountModal(); showToast('Tài khoản Admin đã đăng nhập. Nhấn Dashboard Admin để mở Node-RED.'); }
       handleQrAfterLogin();
       if (qrStationId) startAccountQueuePolling();
     }
@@ -1364,7 +1340,9 @@ async function handleSignOut() {
   const { error } = await supabaseClient.auth.signOut();
   if (error) { setAuthMessage(error.message, true); return; }
   currentUser = null; currentProfile = null; userVehicles = []; currentAccountQueue = null; selectedVehicleId = null;
-  updateAdminAccess(); closeAdminWorkspace();
+  updateAdminAccess();
+  if (adminDashboardWindow && !adminDashboardWindow.closed) adminDashboardWindow.close();
+  adminDashboardWindow = null;
   if (accountQueueTimer) { clearInterval(accountQueueTimer); accountQueueTimer = null; }
   stopSessionCompletionPolling();
   renderAccountPanel('Đã đăng xuất.');
@@ -1379,15 +1357,14 @@ async function syncAuthState() {
   currentUser = data.session?.user || null;
   if (currentUser) { await loadAccountData(); startSessionCompletionPolling(true); }
   updateAdminAccess(); updateAccountButton();
-  if (currentUser && isAdminUser()) openAdminWorkspace();
   if ($('authBackdrop')?.classList.contains('show')) renderAccountPanel();
   if (currentUser && qrStationId) handleQrAfterLogin();
   supabaseClient.auth.onAuthStateChange((_event, session) => {
     currentUser = session?.user || null;
-    if (!currentUser) { currentProfile = null; userVehicles = []; stopSessionCompletionPolling(); updateAdminAccess(); updateAccountButton(); closeAdminWorkspace(); }
+    if (!currentUser) { currentProfile = null; userVehicles = []; stopSessionCompletionPolling(); updateAdminAccess(); updateAccountButton(); if (adminDashboardWindow && !adminDashboardWindow.closed) adminDashboardWindow.close(); adminDashboardWindow = null; }
     else {
       // Defer Supabase calls outside the auth callback to avoid locking the client.
-      setTimeout(async () => { await loadAccountData(); startSessionCompletionPolling(true); updateAdminAccess(); updateAccountButton(); if (isAdminUser()) { closeAccountModal(); openAdminWorkspace(); } if ($('authBackdrop').classList.contains('show')) renderAccountPanel(); handleQrAfterLogin(); if (qrStationId) startAccountQueuePolling(); }, 0);
+      setTimeout(async () => { await loadAccountData(); startSessionCompletionPolling(true); updateAdminAccess(); updateAccountButton(); if (isAdminUser()) { closeAccountModal(); showToast('Tài khoản Admin đã đăng nhập. Nhấn Dashboard Admin để mở Node-RED.'); } if ($('authBackdrop').classList.contains('show')) renderAccountPanel(); handleQrAfterLogin(); if (qrStationId) startAccountQueuePolling(); }, 0);
     }
   });
 }
@@ -1431,137 +1408,61 @@ function handleQrAfterLogin() {
 }
 
 
-/* ========== ADMIN WORKSPACE (cùng User Web, phân quyền theo role) ========== */
-const adminState = { tab:'overview', data:{stations:[],queue:[],faults:[],sessions:[],overstay:[]}, loadedAt:null, timer:null, loading:false };
+/* ========== NODE-RED ADMIN DASHBOARD BRIDGE ========== */
+const NODERED_ORIGIN = 'https://detaiso8.onrender.com';
+const NODERED_ADMIN_URL = NODERED_ORIGIN + '/dashboard/admin';
+let adminDashboardWindow = null;
 function isAdminUser(){ return String(currentProfile?.role || '').toLowerCase() === 'admin'; }
-function adminMessage(text, isError=false){
-  const el=$('adminMessage'); if(!el) return;
-  el.textContent=text||''; el.hidden=!text; el.classList.toggle('err',!!isError);
-}
-function adminNested(value){ return Array.isArray(value) ? (value[0]||{}) : (value||{}); }
-function adminPill(value){
-  const v=String(value||'UNKNOWN').toUpperCase();
-  let cls='';
-  if(['ONLINE','AVAILABLE','FREE','COMPLETED','RESOLVED','RELEASED'].includes(v)) cls='ok';
-  else if(['CHARGING','WAITING','CALLED','ACTIVE','WARNING','E1','E2'].includes(v)) cls='warn';
-  else if(['OFFLINE','NOT_CONNECTED','FAULT','ERROR','CRITICAL','E3'].includes(v)) cls='bad';
-  return `<span class="admin-pill ${cls}">${escapeHtml(v)}</span>`;
-}
-async function adminRequest(path, options={}){
-  if(!isAdminUser()) throw new Error('Tài khoản hiện tại không có quyền quản trị.');
-  const {data,error}=await supabaseClient.auth.getSession();
-  const token=data.session?.access_token;
-  if(error||!token) throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
-  const response=await fetch(API_BASE+path,{...options,headers:{'Accept':'application/json','Content-Type':'application/json','Authorization':'Bearer '+token,...(options.headers||{})},cache:'no-store'});
-  const body=await response.json().catch(()=>({}));
-  if(!response.ok || body.ok===false || body.success===false){
-    const detail=body.message||body.details||body.error||`HTTP ${response.status}`;
-    throw new Error(typeof detail==='string'?detail:JSON.stringify(detail));
-  }
-  return body.data!==undefined?body.data:body;
-}
-function adminShowTab(tab){
-  if(!isAdminUser()) return;
-  const allowed=['overview','stations','queue','faults','sessions','overstay'];
-  adminState.tab=allowed.includes(tab)?tab:'overview';
-  document.querySelectorAll('[data-admin-tab]').forEach(b=>b.classList.toggle('active',b.dataset.adminTab===adminState.tab));
-  renderAdminTab();
-}
-function adminTable(headers, rows){
-  if(!rows.length) return '<div class="admin-empty">Chưa có dữ liệu.</div>';
-  return `<div class="admin-table-wrap"><table class="admin-table"><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
-}
-function renderAdminOverview(){
-  const st=adminState.data.stations||[], q=adminState.data.queue||[], f=adminState.data.faults||[], ss=adminState.data.sessions||[], o=adminState.data.overstay||[];
-  const live=st.map(x=>adminNested(x.station_live));
-  const online=live.filter(x=>String(x.connection_status||'').toUpperCase()==='ONLINE').length;
-  const charging=live.filter(x=>String(x.operating_status||'').toUpperCase()==='CHARGING').length;
-  const unresolved=f.filter(x=>!x.resolved_at).length;
-  const activeOver=o.filter(x=>String(x.status||'').toUpperCase()==='ACTIVE').length;
-  const recent=st.slice(0,8).map(x=>{const l=adminNested(x.station_live);return `<tr><td><b>${escapeHtml(x.station_code||'')}</b><div class="small">${escapeHtml(x.name||'')}</div></td><td>${adminPill(l.connection_status)}</td><td>${adminPill(l.operating_status)}</td><td>${l.temperature_c==null?'—':Number(l.temperature_c).toFixed(1)+' °C'}</td><td>${l.power_kw==null?'—':Number(l.power_kw).toFixed(2)+' kW'}</td><td>${l.soc==null?'—':Number(l.soc).toFixed(0)+'%'}</td></tr>`;});
-  return `<div class="admin-cards"><div class="admin-stat"><span>Tổng số trạm</span><b>${st.length}</b></div><div class="admin-stat"><span>Trạm đang ONLINE</span><b>${online}</b></div><div class="admin-stat"><span>Trạm đang sạc</span><b>${charging}</b></div><div class="admin-stat"><span>Lỗi chưa xử lý</span><b>${unresolved}</b></div><div class="admin-stat"><span>Lượt hàng chờ</span><b>${q.length}</b></div><div class="admin-stat"><span>Phiên sạc tải về</span><b>${ss.length}</b></div><div class="admin-stat"><span>Xe quá giờ đang ACTIVE</span><b>${activeOver}</b></div><div class="admin-stat"><span>Cập nhật lần cuối</span><b style="font-size:13px">${adminState.loadedAt?new Date(adminState.loadedAt).toLocaleTimeString('vi-VN'):'—'}</b></div></div><div class="admin-section-title">Tình trạng các trạm</div>${adminTable(['Mã trạm','Kết nối','Vận hành','Nhiệt độ','Công suất','SOC'],recent)}<p class="admin-note">Dữ liệu lấy từ Supabase qua API Node-RED có xác thực quyền Admin. Trạng thái thiết bị chỉ phản ánh telemetry được gửi gần nhất.</p>`;
-}
-function renderAdminStations(){
- const rows=(adminState.data.stations||[]).map(x=>{const l=adminNested(x.station_live);return `<tr><td><b>${escapeHtml(x.station_code||'')}</b><div class="small">${escapeHtml(x.name||'')}</div></td><td>${escapeHtml(x.address||'—')}</td><td>${adminPill(l.connection_status)}</td><td>${adminPill(l.operating_status)}</td><td>${l.temperature_c==null?'—':Number(l.temperature_c).toFixed(1)+' °C'}</td><td>${l.power_kw==null?'—':Number(l.power_kw).toFixed(2)+' kW'}</td><td>${l.soc==null?'—':Number(l.soc).toFixed(0)+'%'}</td><td>${l.last_seen?new Date(l.last_seen).toLocaleString('vi-VN'):'—'}</td><td><div class="admin-actions">${adminPill(x.is_active?'ACTIVE':'DISABLED')}<button class="btn ${x.is_active?'danger':'secondary'} sm" type="button" onclick="adminToggleStation('${escapeHtml(x.id)}',${!x.is_active})">${x.is_active?'Tạm ngưng':'Kích hoạt'}</button></div></td></tr>`;});
- return `<div class="admin-section-title">Quản lý trạm sạc</div>${adminTable(['Trạm','Địa chỉ','Kết nối','Trạng thái','Nhiệt độ','Công suất','SOC','Lần cuối','Quản lý'],rows)}<p class="admin-note">Tạm ngưng/kích hoạt chỉ thay đổi cờ quản trị is_active; không giả lập trạng thái ONLINE và không thay thế telemetry ESP32.</p>`;
-}
-function renderAdminQueue(){
- const rows=(adminState.data.queue||[]).map((x,i)=>{const st=adminNested(x.stations),v=adminNested(x.vehicles),u=adminNested(v.user_profiles);return `<tr><td><b>${i+1}</b></td><td>${escapeHtml(st.station_code||'—')}</td><td>${escapeHtml(v.vehicle_name||v.license_plate||'Khách')}</td><td>${escapeHtml(u.display_name||u.full_name||'Khách')}<div class="small">${escapeHtml(u.phone||'')}</div></td><td>${adminPill(x.status)}</td><td>${x.joined_at?new Date(x.joined_at).toLocaleString('vi-VN'):'—'}</td><td>${escapeHtml(x.session_code||'—')}</td></tr>`;});
- return `<div class="admin-section-title">Giám sát hàng chờ FIFO đang hoạt động</div>${adminTable(['Vị trí','Trạm','Phương tiện','Khách hàng','Trạng thái','Thời điểm tham gia','Mã phiên'],rows)}<p class="admin-note">Danh sách gồm WAITING, CALLED và SERVING; thứ tự sắp theo thời điểm tham gia.</p>`;
-}
-function renderAdminFaults(){
- const rows=(adminState.data.faults||[]).map(x=>`<tr><td>${escapeHtml(x.station?.station_code||x.stations?.station_code||'—')}</td><td>${adminPill(x.event_code||x.event_type||'EVENT')}</td><td>${adminPill(x.severity||'INFO')}</td><td>${escapeHtml(x.title||x.message||'—')}</td><td>${x.occurred_at?new Date(x.occurred_at).toLocaleString('vi-VN'):'—'}</td><td>${x.resolved_at?adminPill('RESOLVED'):adminPill('ACTIVE')}</td></tr>`);
- return `<div class="admin-section-title">Nhật ký sự kiện và cảnh báo</div>${adminTable(['Trạm','Mã lỗi','Mức độ','Nội dung','Thời điểm','Xử lý'],rows)}<p class="admin-note">E1: quá nhiệt · E2: mất kết nối · E3: nhấn dừng khẩn cấp. Cảnh báo hiển thị theo dữ liệu sự kiện đã được ghi vào station_events.</p>`;
-}
-function renderAdminSessions(){
- const rows=(adminState.data.sessions||[]).map(x=>{const st=adminNested(x.stations),v=adminNested(x.vehicles);return `<tr><td>${escapeHtml(x.session_code||x.id||'—')}</td><td>${escapeHtml(st.station_code||'—')}</td><td>${escapeHtml(v.vehicle_name||v.license_plate||'—')}</td><td>${adminPill(x.status)}</td><td>${x.started_at?new Date(x.started_at).toLocaleString('vi-VN'):'—'}</td><td>${x.ended_at?new Date(x.ended_at).toLocaleString('vi-VN'):'Đang diễn ra'}</td><td>${x.energy_consumed_wh==null?'—':(Number(x.energy_consumed_wh)/1000).toFixed(2)+' kWh'}</td><td>${x.start_soc==null?'—':Number(x.start_soc).toFixed(0)+'%'} → ${x.end_soc==null?'—':Number(x.end_soc).toFixed(0)+'%'}</td><td>${x.total_cost==null?'—':Number(x.total_cost).toLocaleString('vi-VN')+' '+escapeHtml(x.currency||'VND')}</td><td>${escapeHtml(x.termination_reason||'—')}</td></tr>`;});
- return `<div class="admin-section-title">Lịch sử phiên sạc (tối đa 200 bản ghi mới nhất)</div>${adminTable(['Mã phiên','Trạm','Phương tiện','Trạng thái','Bắt đầu','Kết thúc','Điện năng','SOC đầu → cuối','Chi phí','Kết thúc do'],rows)}`;
-}
-function renderAdminOverstay(){
- const rows=(adminState.data.overstay||[]).map(x=>`<tr><td>${escapeHtml(x.stationCode||'—')}</td><td>${escapeHtml(x.sessionCode||'—')}</td><td>${escapeHtml(x.licensePlate||x.vehicleName||'—')}</td><td>${escapeHtml(x.customerName||'Khách')}</td><td>${x.graceEndsAt?new Date(x.graceEndsAt).toLocaleString('vi-VN'):'—'}</td><td>${Number(x.overdueMinutes||0)} phút</td><td>${adminPill(x.status)}</td><td><button class="btn sm" type="button" onclick="adminReleaseOverstay('${escapeHtml(x.overstayId)}')">Xác nhận đã rời trạm</button></td></tr>`);
- return `<div class="admin-section-title">Xe đã hoàn tất sạc và quá thời gian lưu trụ</div>${adminTable(['Trạm','Mã phiên','Biển số / xe','Khách hàng','Hết thời gian chờ','Quá giờ','Trạng thái','Thao tác'],rows)}<p class="admin-note">Chỉ xác nhận sau khi kiểm tra xe đã rời trụ. Backend chỉ cho phép xác nhận khi đã qua thời gian ân hạn 5 phút.</p>`;
-}
-function renderAdminTab(){
- const el=$('adminContent'); if(!el) return;
- const renderers={overview:renderAdminOverview,stations:renderAdminStations,queue:renderAdminQueue,faults:renderAdminFaults,sessions:renderAdminSessions,overstay:renderAdminOverstay};
- el.innerHTML=(renderers[adminState.tab]||renderAdminOverview)();
-}
-async function loadAdminData(){
- if(!isAdminUser()) {adminMessage('Tài khoản này không có quyền quản trị.',true);return;}
- if(adminState.loading) return; adminState.loading=true;
- adminMessage('Đang tải dữ liệu quản trị…');
- try{
-   const resources=['stations','queue','faults','sessions'];
-   const results=await Promise.all(resources.map(r=>adminRequest('/api/admin/data/'+r)));
-   adminState.data.stations=Array.isArray(results[0])?results[0]:[];
-   adminState.data.queue=Array.isArray(results[1])?results[1]:[];
-   adminState.data.faults=Array.isArray(results[2])?results[2]:[];
-   adminState.data.sessions=Array.isArray(results[3])?results[3]:[];
-   try{const o=await adminRequest('/api/admin/overstay');adminState.data.overstay=Array.isArray(o)?o:(Array.isArray(o.data)?o.data:[]);}catch(e){adminState.data.overstay=[];console.warn('Không tải được danh sách quá giờ:',e.message);}
-   adminState.loadedAt=new Date().toISOString(); adminMessage('Dữ liệu đã cập nhật.'); renderAdminTab();
- }catch(e){adminMessage('Không tải được dữ liệu Admin: '+e.message+'. Hãy kiểm tra API Admin trên Node-RED đã được import và triển khai chưa.',true);}
- finally{adminState.loading=false;}
-}
-window.adminToggleStation=async function(id,isActive){
- if(!isAdminUser()||!confirm((isActive?'Kích hoạt':'Tạm ngưng')+' trạm này?')) return;
- try{await adminRequest('/api/admin/stations/'+encodeURIComponent(id)+'/active',{method:'POST',body:JSON.stringify({isActive})});showToast('Đã cập nhật trạng thái quản trị trạm.');await loadAdminData();}
- catch(e){showToast('Không cập nhật được trạm: '+e.message,true);}
-};
-window.adminReleaseOverstay=async function(id){
- if(!isAdminUser()||!confirm('Xác nhận xe đã rời trạm? Chỉ xác nhận sau khi kiểm tra thực tế.')) return;
- try{await adminRequest('/api/admin/overstay/'+encodeURIComponent(id)+'/release',{method:'POST',body:JSON.stringify({})});showToast('Đã xác nhận giải phóng trụ.');await loadAdminData();}
- catch(e){showToast('Không xác nhận được: '+e.message,true);}
-};
-function openAdminWorkspace(){
- if(!isAdminUser()){showToast('Tài khoản không có quyền Admin.',true);return;}
- $('adminWorkspace').hidden=false; document.querySelector('.main').hidden=true;
- $('adminBtn').textContent='← User Web';
- $('adminWelcome').textContent='Xin chào '+(currentProfile?.full_name||currentProfile?.display_name||currentUser?.email||'Admin')+' · Chế độ quản trị';
- adminShowTab(adminState.tab); loadAdminData();
- if(adminState.timer) clearInterval(adminState.timer);
- adminState.timer=setInterval(()=>{if(!$('adminWorkspace').hidden&&isAdminUser())loadAdminData();},30000);
-}
-function closeAdminWorkspace(){
- $('adminWorkspace').hidden=true; document.querySelector('.main').hidden=false;
- if(isAdminUser()) $('adminBtn').textContent='Dashboard Admin';
- if(adminState.timer){clearInterval(adminState.timer);adminState.timer=null;}
-}
 function updateAdminAccess(){
- const allowed=isAdminUser();
- $('adminBtn').hidden=!allowed;
- if(allowed) $('adminBtn').textContent=$('adminWorkspace').hidden?'Dashboard Admin':'← User Web';
- if(!allowed && !$('adminWorkspace').hidden) closeAdminWorkspace();
- if(allowed) $('accountBtn').textContent='Tài khoản Admin';
- else $('accountBtn').textContent=currentUser?'Tài khoản của tôi':'Đăng nhập';
+  const button = $('adminBtn');
+  if (!button) return;
+  button.hidden = !isAdminUser();
+  button.textContent = 'Dashboard Admin';
+  if (!isAdminUser() && adminDashboardWindow && !adminDashboardWindow.closed) {
+    adminDashboardWindow.close();
+    adminDashboardWindow = null;
+  }
+}
+async function openNodeRedAdminDashboard(){
+  if (!isAdminUser() || !currentUser) {
+    showToast('Bạn cần đăng nhập bằng tài khoản Admin để mở Dashboard.', true);
+    return;
+  }
+  // Open synchronously in the click handler to avoid popup blockers.
+  if (adminDashboardWindow && !adminDashboardWindow.closed) {
+    try { adminDashboardWindow.close(); } catch (_) {}
+  }
+  adminDashboardWindow = window.open(NODERED_ADMIN_URL, 'EV08_Admin_Dashboard');
+  if (!adminDashboardWindow) {
+    showToast('Trình duyệt đã chặn cửa sổ mới. Hãy cho phép popup đối với User Web.', true);
+    return;
+  }
+  showToast('Đang mở Dashboard Admin trên Node-RED…');
+}
+function setupAdminDashboardBridge(){
+  window.addEventListener('message', async (event) => {
+    if (event.origin !== NODERED_ORIGIN || event.source !== adminDashboardWindow || event.data?.type !== 'EV08_ADMIN_READY') return;
+    if (!currentUser || !isAdminUser() || !supabaseClient) {
+      try { adminDashboardWindow?.close(); } catch (_) {}
+      adminDashboardWindow = null;
+      return;
+    }
+    try {
+      const { data, error } = await supabaseClient.auth.getSession();
+      const token = data?.session?.access_token;
+      if (error || !token) throw new Error('Không tìm thấy phiên Supabase hợp lệ.');
+      event.source.postMessage({ type: 'EV08_ADMIN_SESSION', accessToken: token }, NODERED_ORIGIN);
+    } catch (error) {
+      showToast(error.message || 'Không thể chuyển phiên đăng nhập sang Node-RED.', true);
+    }
+  });
 }
 
 /* ========== BOOT ========== */
 $('refreshBtn').addEventListener('click', loadStations);
 $('accountBtn').addEventListener('click', openAccountModal);
-$('adminBtn').addEventListener('click', () => { if ($('adminWorkspace').hidden) openAdminWorkspace(); else closeAdminWorkspace(); });
-$('adminBackBtn').addEventListener('click', closeAdminWorkspace);
-$('adminRefreshBtn').addEventListener('click', loadAdminData);
-document.querySelectorAll('[data-admin-tab]').forEach(b=>b.addEventListener('click',()=>adminShowTab(b.dataset.adminTab)));
+$('adminBtn').addEventListener('click', openNodeRedAdminDashboard);
+setupAdminDashboardBridge();
 $('authBackdrop').addEventListener('click', e => { if (e.target === $('authBackdrop')) closeAccountModal(); });
 $('locateBtn').addEventListener('click', locateOnce);
 $('watchBtn').addEventListener('click', toggleWatch);
