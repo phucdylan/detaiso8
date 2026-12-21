@@ -298,8 +298,8 @@ let lastSessionCheckAt = null;
 let sessionNotificationEnabled = false;
 
 const TEMP_COORDS = {
-  1: { lat: 10.849900, lng: 106.771700, label: 'Cổng Võ Văn Ngân · HCM-UTE', temporary: true },
-  2: { lat: 10.881808, lng: 106.782464, label: 'Cổng chính KTX Khu B · ĐHQG-HCM', temporary: true },
+  1: { lat: 10.849900, lng: 106.771700, label: 'Cổng Võ Văn Ngân · ĐH Công nghệ Kĩ thuật TP.HCM', temporary: true },
+  2: { lat: 10.881808, lng: 106.782464, label: 'Cổng chính KTX Khu B', temporary: true },
   3: { lat: 10.82787,  lng: 106.72163,  label: 'Gigamall · Phạm Văn Đồng', temporary: false },
   4: { lat: 10.83794,  lng: 106.82994,  label: 'Vinhomes Grand Park', temporary: false },
   5: { lat: 10.83889,  lng: 106.81139,  label: 'Khu Công nghệ cao TP.HCM', temporary: false }
@@ -389,9 +389,14 @@ function applySimToStation(s) {
   const id = Number(s.id);
   if (!Number.isFinite(id) || id < 1 || id > 5) return s;
   const sim = ensureSimState(id);
+  // Tên hiển thị cố định cho trạm 1 & 2
+  const displayName = id === 1 ? 'Trạm sạc ĐH Công nghệ Kĩ thuật TP.HCM'
+    : id === 2 ? 'Trạm sạc KTX Khu B'
+    : (s.name || 'Trạm sạc');
   // Áp dụng dữ liệu mô phỏng lên bản sao (không mutate sâu API gốc)
   return {
     ...s,
+    name: displayName,
     status: sim.status,
     operatingStatus: sim.status,
     connectionStatus: sim.connectionStatus,
@@ -465,7 +470,7 @@ function mergeStationsWithSim(apiStations) {
       result.push(applySimToStation({
         id,
         code: id === 1 ? 'ST-UTE' : 'ST-KTX',
-        name: id === 1 ? 'Trạm sạc HCM-UTE' : 'Trạm sạc KTX Khu B',
+        name: id === 1 ? 'Trạm sạc ĐH Công nghệ Kĩ thuật TP.HCM' : 'Trạm sạc KTX Khu B',
         latitude: c.lat,
         longitude: c.lng,
         power_kw: 60,
